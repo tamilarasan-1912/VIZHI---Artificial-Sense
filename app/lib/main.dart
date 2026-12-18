@@ -1,7 +1,9 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'camera_ocr_screen.dart';
+import 'vizhi_ffi.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -79,10 +81,10 @@ class VizhiPhase1App extends StatelessWidget {
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
-            minimumSize: const Size(double.infinity, 72),
+            minimumSize: const Size(double.infinity, 64),
             backgroundColor: const Color(0xFFFFD600),
             foregroundColor: Colors.black,
-            textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
           ),
         ),
       ),
@@ -194,58 +196,60 @@ class _OnboardingModeScreenState extends State<OnboardingModeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('VIZHI — Setup')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Semantics(
-            header: true,
-            child: const Text(
-              'How would you like to use this application?',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            Semantics(
+              header: true,
+              child: const Text(
+                'How would you like to use this application?',
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Safety notice: Obstacle detection is an aid and never replaces a white cane or guide dog. Camera and microphone start only with your permission and a visible indicator.',
-            style: TextStyle(fontSize: 16, color: Colors.white70),
-          ),
-          const SizedBox(height: 24),
-          Semantics(
-            button: true,
-            label: 'Visually Impaired, Blind Mode',
-            child: ElevatedButton.icon(
-              icon: const Icon(Icons.visibility, size: 28),
-              label: const Text('1. Visually Impaired — Blind Mode'),
-              onPressed: () => widget.onSelectMode(VizhiMode.blind),
+            const SizedBox(height: 12),
+            const Text(
+              'Safety notice: Obstacle detection is an aid and never replaces a white cane or guide dog. Camera and microphone start only with your permission and a visible indicator.',
+              style: TextStyle(fontSize: 16, color: Colors.white70),
             ),
-          ),
-          const SizedBox(height: 16),
-          Semantics(
-            button: true,
-            label: 'Hearing Impaired, Deaf Mode',
-            child: ElevatedButton.icon(
-              icon: const Icon(Icons.hearing, size: 28),
-              label: const Text('2. Hearing Impaired — Deaf Mode'),
-              onPressed: () => widget.onSelectMode(VizhiMode.deaf),
+            const SizedBox(height: 24),
+            Semantics(
+              button: true,
+              label: 'Visually Impaired, Blind Mode',
+              child: ElevatedButton.icon(
+                icon: const Icon(Icons.visibility, size: 28),
+                label: const Text('1. Visually Impaired — Blind Mode'),
+                onPressed: () => widget.onSelectMode(VizhiMode.blind),
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          Semantics(
-            button: true,
-            label: 'Public, General Communication Mode',
-            child: ElevatedButton.icon(
-              icon: const Icon(Icons.people, size: 28),
-              label: const Text('3. Public — General Communication'),
-              onPressed: () => widget.onSelectMode(VizhiMode.publicMode),
+            const SizedBox(height: 16),
+            Semantics(
+              button: true,
+              label: 'Hearing Impaired, Deaf Mode',
+              child: ElevatedButton.icon(
+                icon: const Icon(Icons.hearing, size: 28),
+                label: const Text('2. Hearing Impaired — Deaf Mode'),
+                onPressed: () => widget.onSelectMode(VizhiMode.deaf),
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: 16),
+            Semantics(
+              button: true,
+              label: 'Public, General Communication Mode',
+              child: ElevatedButton.icon(
+                icon: const Icon(Icons.people, size: 28),
+                label: const Text('3. Public — General Communication'),
+                onPressed: () => widget.onSelectMode(VizhiMode.publicMode),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class ModeHomeScreen extends StatelessWidget {
+class ModeHomeScreen extends StatefulWidget {
   final VizhiMode mode;
   final VoidCallback onChangeMode;
 
@@ -255,11 +259,50 @@ class ModeHomeScreen extends StatelessWidget {
     required this.onChangeMode,
   });
 
-  String get _title => switch (mode) {
+  @override
+  State<ModeHomeScreen> createState() => _ModeHomeScreenState();
+}
+
+class _ModeHomeScreenState extends State<ModeHomeScreen> {
+  final VizhiFfi _ffi = VizhiFfi();
+  final FlutterTts _tts = FlutterTts();
+  final TextEditingController _brailleInput = TextEditingController(text: 'VIZHI 2026');
+  String _brailleOutput = '';
+  String _safetyOutput = '';
+
+  String get _title => switch (widget.mode) {
         VizhiMode.blind => 'VIZHI — Blind Mode',
         VizhiMode.deaf => 'VIZHI — Deaf Mode',
         VizhiMode.publicMode => 'VIZHI — Public Mode',
       };
+
+  @override
+  void dispose() {
+    _brailleInput.dispose();
+    _tts.stop();
+    super.dispose();
+  }
+
+  void _runBraille() {
+    final res = _ffi.textToBraille(_brailleInput.text);
+    setState(() {
+      _brailleOutput = res == null
+          ? 'Rust FFI unavailable on host'
+          : (res['braille'] as String? ?? '');
+    });
+  }
+
+  Future<void> _runSafetyCheck() async {
+    final res = _ffi.sanitizeSafety('Road is safe to cross', language: 'english');
+    final text = res == null
+        ? 'Rust FFI unavailable on host'
+        : 'Flagged: ${res['flagged']} — ${res['text']}';
+    setState(() => _safetyOutput = text);
+    try {
+      await _tts.setLanguage('en-IN');
+      await _tts.speak(text);
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -270,14 +313,13 @@ class ModeHomeScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.settings),
             tooltip: 'Change Mode in Settings',
-            onPressed: onChangeMode,
+            onPressed: widget.onChangeMode,
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(20),
           children: [
             Semantics(
               liveRegion: true,
@@ -294,11 +336,68 @@ class ModeHomeScreen extends StatelessWidget {
                 ),
               ),
             ),
-            const Spacer(),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1A1A1A),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                _ffi.isAvailable
+                    ? 'Rust Core (ARM64): Connected (libvizhi_core.so)'
+                    : 'Rust Core: Not loaded (Android device required)',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: _ffi.isAvailable ? Colors.greenAccent : Colors.orangeAccent,
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.document_scanner),
+              label: const Text('Open Offline OCR Camera (A3)'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => CameraOcrScreen(ffi: _ffi)),
+              ),
+            ),
+            const SizedBox(height: 18),
+            TextField(
+              controller: _brailleInput,
+              decoration: const InputDecoration(
+                labelText: 'Text to Braille (Rust C4)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.translate),
+              label: const Text('Convert to Braille (Rust)'),
+              onPressed: _runBraille,
+            ),
+            if (_brailleOutput.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              SelectableText(
+                _brailleOutput,
+                style: const TextStyle(fontSize: 28, letterSpacing: 2),
+              ),
+            ],
+            const SizedBox(height: 18),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.shield),
+              label: const Text('Test Safety Guardrail (Rust)'),
+              onPressed: _runSafetyCheck,
+            ),
+            if (_safetyOutput.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(_safetyOutput, style: const TextStyle(fontSize: 16, color: Colors.amberAccent)),
+            ],
+            const SizedBox(height: 20),
             ElevatedButton.icon(
               icon: const Icon(Icons.swap_horiz),
               label: const Text('Switch Mode (Settings)'),
-              onPressed: onChangeMode,
+              onPressed: widget.onChangeMode,
             ),
           ],
         ),
