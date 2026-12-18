@@ -1,0 +1,13 @@
+[package]
+name = "vizhi_data"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+vizhi_types = { path = "../types" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+rusqlite.workspace = true

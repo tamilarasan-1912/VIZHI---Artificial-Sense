@@ -1,0 +1,9 @@
+[package]
+name = "vizhi_engine_safety"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+vizhi_types = { path = "../../types" }
+serde.workspace = true

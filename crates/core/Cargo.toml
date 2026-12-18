@@ -1,0 +1,21 @@
+[package]
+name = "vizhi_core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+vizhi_types = { path = "../types" }
+vizhi_data = { path = "../data" }
+vizhi_platform = { path = "../platform" }
+vizhi_engine_perception = { path = "../engines/perception" }
+vizhi_engine_voice = { path = "../engines/voice" }
+vizhi_engine_navigation = { path = "../engines/navigation" }
+vizhi_engine_sensor = { path = "../engines/sensor" }
+vizhi_engine_context = { path = "../engines/context" }
+vizhi_engine_safety = { path = "../engines/safety" }
+serde_json.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,8 @@
+[package]
+name = "vizhi_engine_navigation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+vizhi_types = { path = "../../types" }

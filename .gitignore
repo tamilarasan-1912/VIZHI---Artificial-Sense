@@ -1,0 +1,10 @@
+/target/
+**/target/
+/app/build/
+/app/.dart_tool/
+/app/.flutter-plugins-dependencies
+.idea/
+*.iml
+__pycache__/
+*.pyc
+.DS_Store
